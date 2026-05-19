@@ -7,7 +7,8 @@ from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from analysis import analyse, generate_explanation
+from analysis import analyse
+from pipeline.llm import generate_explanation
 
 
 class ExplainRequest(BaseModel):
