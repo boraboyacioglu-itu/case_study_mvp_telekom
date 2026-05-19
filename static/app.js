@@ -20,6 +20,7 @@ const LOADING_STEPS = [
 const chartInstances = {};
 let stepTimer = null;
 let currentSummary = '';
+let currentFile = null;
 
 // ── Helpers ────────────────────────────────────────────────────────────────
 function escAttr(s) {
@@ -62,12 +63,20 @@ function startLoading() {
 function stopLoading() { clearInterval(stepTimer); }
 
 // ── Upload & analyse ───────────────────────────────────────────────────────
-async function upload(file) {
+async function upload(file, config) {
+  currentFile = file;
   show('loading');
   startLoading();
 
   const form = new FormData();
   form.append('file', file);
+  if (config) {
+    form.append('n_num',      config.n_num);
+    form.append('n_cat',      config.n_cat);
+    form.append('thr_num',    config.thr_num);
+    form.append('thr_cat',    config.thr_cat);
+    form.append('n_findings', config.n_findings);
+  }
 
   try {
     const res  = await fetch('/api/analyse', { method: 'POST', body: form });
@@ -84,6 +93,29 @@ async function upload(file) {
   }
 }
 
+// ── Config panel ───────────────────────────────────────────────────────────
+function toggleConfig() {
+  const panel = document.getElementById('config-panel');
+  const arrow = document.getElementById('config-arrow');
+  const open = panel.style.display === 'block';
+  panel.style.display = open ? 'none' : 'block';
+  arrow.classList.toggle('open', !open);
+}
+
+function regenerate() {
+  if (!currentFile) return;
+  const btn = document.querySelector('.config-regen-btn');
+  btn.disabled = true;
+  const config = {
+    n_num:      parseInt(document.getElementById('cfg-n-num').value,      10),
+    n_cat:      parseInt(document.getElementById('cfg-n-cat').value,      10),
+    thr_num:    parseFloat(document.getElementById('cfg-thr-num').value),
+    thr_cat:    parseFloat(document.getElementById('cfg-thr-cat').value),
+    n_findings: parseInt(document.getElementById('cfg-n-findings').value, 10),
+  };
+  upload(currentFile, config).finally(() => { btn.disabled = false; });
+}
+
 function showError(msg) {
   show('upload');
   document.querySelector('.error-card')?.remove();
@@ -95,7 +127,10 @@ function showError(msg) {
 
 function resetApp() {
   fi.value = '';
+  currentFile = null;
   document.querySelector('.error-card')?.remove();
+  document.getElementById('config-panel').style.display = 'none';
+  document.getElementById('config-arrow').classList.remove('open');
   show('upload');
 }
 

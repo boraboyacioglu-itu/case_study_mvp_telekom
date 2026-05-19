@@ -6,7 +6,7 @@
   <title>CSV Dashboard</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/static/style.css?v=4" />
+  <link rel="stylesheet" href="/static/style.css?v=5" />
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
 </head>
 <body>
@@ -70,6 +70,36 @@
     </div>
     <div id="charts-grid" class="charts-grid"></div>
 
+    <!-- Config panel -->
+    <div id="config-toggle" onclick="toggleConfig()">
+      Not satisfied with the charts? <span id="config-arrow">▸</span>
+    </div>
+    <div id="config-panel">
+      <div class="config-grid">
+        <label class="config-field">
+          <span>Numeric columns</span>
+          <input type="number" id="cfg-n-num" value="5" min="1" max="20" />
+        </label>
+        <label class="config-field">
+          <span>Category columns</span>
+          <input type="number" id="cfg-n-cat" value="3" min="0" max="10" />
+        </label>
+        <label class="config-field">
+          <span>Min. correlation</span>
+          <input type="number" id="cfg-thr-num" value="0.15" min="0" max="1" step="0.05" />
+        </label>
+        <label class="config-field">
+          <span>Min. group spread</span>
+          <input type="number" id="cfg-thr-cat" value="0.25" min="0" max="2" step="0.05" />
+        </label>
+        <label class="config-field">
+          <span>Max charts</span>
+          <input type="number" id="cfg-n-findings" value="6" min="1" max="20" />
+        </label>
+      </div>
+      <button class="config-regen-btn" onclick="regenerate()">Regenerate</button>
+    </div>
+
   </div>
 </main>
 
@@ -85,6 +115,6 @@
   </div>
 </div>
 
-<script src="/static/app.js?v=4"></script>
+<script src="/static/app.js?v=5"></script>
 </body>
 </html>

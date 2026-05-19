@@ -19,18 +19,21 @@ def load(content: bytes, filename: str) -> pd.DataFrame:
     return pd.read_csv(io.BytesIO(content), sep=None, engine="python")
 
 
-def analyse(content: bytes, filename: str) -> dict[str, Any]:
+def analyse(content: bytes, filename: str, config: dict | None = None) -> dict[str, Any]:
     df_raw = load(content, filename)
     original_shape = df_raw.shape
 
     df = clean(df_raw)
     df = convert_types(df)
 
-    top_num, top_cat = score_columns(df)
+    cfg = config or {}
+    kw_score = {k: cfg[k] for k in ("n_num", "n_cat") if k in cfg}
+    top_num, top_cat = score_columns(df, **kw_score)
     if not top_num:
         raise ValueError("No numeric columns found. Upload a dataset with at least one numeric column.")
 
-    findings = find_relationships(df, top_num, top_cat)
+    kw_rel = {k: cfg[k] for k in ("thr_num", "thr_cat", "n_findings") if k in cfg}
+    findings = find_relationships(df, top_num, top_cat, **kw_rel)
     charts = build_chart_data(df, findings)
     summary = build_llm_summary(df, findings, top_num, top_cat)
 

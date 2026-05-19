@@ -23,7 +23,11 @@ def _safe(x) -> float | None:
         return None
 
 
-def score_columns(df: pd.DataFrame) -> tuple[list[str], list[str]]:
+def score_columns(
+    df: pd.DataFrame,
+    n_num: int = TOP_NUM,
+    n_cat: int = TOP_CAT,
+) -> tuple[list[str], list[str]]:
     num_cols = df.select_dtypes(include="number").columns.tolist()
     cat_cols = df.select_dtypes(include="string").columns.tolist()
 
@@ -39,7 +43,7 @@ def score_columns(df: pd.DataFrame) -> tuple[list[str], list[str]]:
                 + NUM_COEFF[2] * abs(df[col].kurt())
             )
             scores[col] = _safe(score) or 0
-        top_num = sorted(scores, key=scores.__getitem__, reverse=True)[:TOP_NUM]
+        top_num = sorted(scores, key=scores.__getitem__, reverse=True)[:n_num]
 
     top_cat: list[str] = []
     if cat_cols:
@@ -56,13 +60,18 @@ def score_columns(df: pd.DataFrame) -> tuple[list[str], list[str]]:
             else:
                 card = 1.0 if 2 <= n_unique <= CAT_COEFF[0] else 0.3
                 scores[col] = _safe(CAT_COEFF[1] * vc.std() + CAT_COEFF[2] * card) or 0
-        top_cat = sorted(scores, key=scores.__getitem__, reverse=True)[:TOP_CAT]
+        top_cat = sorted(scores, key=scores.__getitem__, reverse=True)[:n_cat]
 
     return top_num, top_cat
 
 
 def find_relationships(
-    df: pd.DataFrame, top_num: list[str], top_cat: list[str]
+    df: pd.DataFrame,
+    top_num: list[str],
+    top_cat: list[str],
+    thr_num: float = THR_NUM,
+    thr_cat: float = THR_CAT,
+    n_findings: int = N_FINDINGS,
 ) -> list[dict]:
     findings: list[dict] = []
     dt_cols = df.select_dtypes(include="datetime").columns.tolist()
@@ -71,7 +80,7 @@ def find_relationships(
         corr = df[top_num].corr()
         for a, b in combinations(top_num, 2):
             val = corr.loc[a, b]
-            if abs(val) > THR_NUM:  # type: ignore
+            if abs(val) > thr_num:  # type: ignore
                 findings.append({
                     "type": "corr",
                     "cols": [a, b],
@@ -86,7 +95,7 @@ def find_relationships(
             if not (spread > 0):
                 continue
             spread_norm = spread / df[num].std()
-            if spread_norm > THR_CAT:
+            if spread_norm > thr_cat:
                 findings.append({
                     "type": "group_mean",
                     "cols": [cat, num],
@@ -99,7 +108,7 @@ def find_relationships(
             findings.append({"type": "time_series", "cols": [dt, num], "val": None, "str": 1.0})
 
     findings.sort(key=lambda f: f["str"] or 0, reverse=True)
-    findings = findings[:N_FINDINGS]
+    findings = findings[:n_findings]
 
     if top_num:
         findings.append({"type": "dist", "cols": [top_num[0]], "val": None, "str": 1.0})

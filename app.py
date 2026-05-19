@@ -2,7 +2,7 @@
 
 from pathlib import Path
 
-from fastapi import FastAPI, File, HTTPException, UploadFile
+from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
@@ -26,17 +26,21 @@ async def index():
 
 
 @app.post("/api/analyse")
-async def analyse_endpoint(file: UploadFile = File(...)):
-    
-    # Check if upload dialog succesfull.
+async def analyse_endpoint(
+    file: UploadFile = File(...),
+    n_num: int = Form(5),
+    n_cat: int = Form(3),
+    thr_num: float = Form(0.15),
+    thr_cat: float = Form(0.25),
+    n_findings: int = Form(6),
+):
     if not file.filename:
         raise HTTPException(status_code=400, detail="No file provided.")
 
     content = await file.read()
+    config = {"n_num": n_num, "n_cat": n_cat, "thr_num": thr_num, "thr_cat": thr_cat, "n_findings": n_findings}
     try:
-        result = analyse(content, file.filename)
-    
-    # Handle known errors.
+        result = analyse(content, file.filename, config=config)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc))
     except Exception as exc:
