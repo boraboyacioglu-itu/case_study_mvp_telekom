@@ -1,0 +1,262 @@
+// ── Constants ──────────────────────────────────────────────────────────────
+const CHART_COLORS = [
+  'rgba(99,102,241,.75)',
+  'rgba(139,92,246,.75)',
+  'rgba(16,185,129,.75)',
+  'rgba(245,158,11,.75)',
+  'rgba(239,68,68,.75)',
+  'rgba(59,130,246,.75)',
+  'rgba(236,72,153,.75)',
+  'rgba(20,184,166,.75)',
+];
+
+const LOADING_STEPS = [
+  'Reading file…',
+  'Cleaning data…',
+  'Finding patterns…',
+  'Generating insights…',
+];
+
+const chartInstances = {};
+let stepTimer = null;
+
+// ── Dropzone ───────────────────────────────────────────────────────────────
+const dz = document.getElementById('dropzone');
+const fi = document.getElementById('file-input');
+
+dz.addEventListener('click', () => fi.click());
+dz.addEventListener('dragover', e => { e.preventDefault(); dz.classList.add('over'); });
+dz.addEventListener('dragleave', () => dz.classList.remove('over'));
+dz.addEventListener('drop', e => {
+  e.preventDefault();
+  dz.classList.remove('over');
+  if (e.dataTransfer.files[0]) upload(e.dataTransfer.files[0]);
+});
+fi.addEventListener('change', () => { if (fi.files[0]) upload(fi.files[0]); });
+
+// ── Section switching ──────────────────────────────────────────────────────
+function show(name) {
+  document.getElementById('section-upload').style.display  = name === 'upload'  ? 'flex'         : 'none';
+  document.getElementById('section-loading').style.display = name === 'loading' ? 'flex'         : 'none';
+  document.getElementById('section-results').style.display = name === 'results' ? 'block'        : 'none';
+  document.getElementById('new-btn').style.display         = name !== 'upload'  ? 'inline-block' : 'none';
+}
+
+// ── Loading animation ──────────────────────────────────────────────────────
+function startLoading() {
+  let i = 0;
+  const lbl = document.getElementById('loading-label');
+  lbl.textContent = LOADING_STEPS[0];
+  stepTimer = setInterval(() => {
+    i = Math.min(i + 1, LOADING_STEPS.length - 1);
+    lbl.textContent = LOADING_STEPS[i];
+  }, 2400);
+}
+
+function stopLoading() { clearInterval(stepTimer); }
+
+// ── Upload & analyse ───────────────────────────────────────────────────────
+async function upload(file) {
+  show('loading');
+  startLoading();
+
+  const form = new FormData();
+  form.append('file', file);
+
+  try {
+    const res  = await fetch('/api/analyse', { method: 'POST', body: form });
+    const data = await res.json();
+    stopLoading();
+
+    if (!res.ok) { showError(data.detail || 'Something went wrong.'); return; }
+
+    render(data, file.name);
+    show('results');
+  } catch {
+    stopLoading();
+    showError('Network error — please try again.');
+  }
+}
+
+function showError(msg) {
+  show('upload');
+  document.querySelector('.error-card')?.remove();
+  const el = document.createElement('div');
+  el.className = 'error-card';
+  el.innerHTML = `<span>⚠️</span><div>${msg}</div>`;
+  document.querySelector('.upload-card').prepend(el);
+}
+
+function resetApp() {
+  fi.value = '';
+  document.querySelector('.error-card')?.remove();
+  show('upload');
+}
+
+// ── Render results ─────────────────────────────────────────────────────────
+function render(data, filename) {
+  const removedRows = data.stats.original_rows - data.stats.rows;
+  const removedCols = data.stats.original_cols - data.stats.cols;
+
+  document.getElementById('file-info').innerHTML = `
+    <div class="file-pill fade-in">
+      <div class="file-dot"></div>
+      <span>${filename} &nbsp;·&nbsp; ${data.stats.rows.toLocaleString()} rows &nbsp;×&nbsp; ${data.stats.cols} columns</span>
+    </div>`;
+
+  document.getElementById('stats-row').innerHTML = [
+    ['Rows',     data.stats.rows.toLocaleString(), removedRows > 0 ? `${removedRows} removed` : ''],
+    ['Columns',  data.stats.cols,                  removedCols > 0 ? `${removedCols} dropped` : ''],
+    ['Charts',   data.charts.length,               ''],
+    ['Insights', data.insights.length,             ''],
+  ].map(([lbl, val, note]) => `
+    <div class="stat-card fade-in">
+      <div class="stat-label">${lbl}</div>
+      <div class="stat-value">${val}</div>
+      ${note ? `<div class="stat-note">${note}</div>` : ''}
+    </div>`).join('');
+
+  document.getElementById('insights-grid').innerHTML = data.insights.map((txt, i) => `
+    <div class="insight-card fade-in" style="animation-delay:${i * 60}ms">
+      <div class="insight-num">${i + 1}</div>
+      <div class="insight-text">${txt}</div>
+    </div>`).join('');
+
+
+  const grid = document.getElementById('charts-grid');
+  grid.innerHTML = '';
+
+  data.charts.forEach((ch, idx) => {
+    const id = `chart-${idx}`;
+    const badgeClass = {
+      scatter: 'badge-scatter', bar: 'badge-bar',
+      histogram: 'badge-histogram', line: 'badge-line',
+    }[ch.chart] || 'badge-bar';
+
+    const card = document.createElement('div');
+    card.className = 'chart-card fade-in';
+    card.style.animationDelay = `${idx * 70}ms`;
+    card.innerHTML = `
+      <div class="chart-header">
+        <div class="chart-title">${ch.title}</div>
+        <span class="chart-badge ${badgeClass}">${ch.chart}</span>
+      </div>
+      <div class="chart-wrap"><canvas id="${id}"></canvas></div>`;
+    grid.appendChild(card);
+    requestAnimationFrame(() => drawChart(id, ch));
+  });
+}
+
+// ── Chart rendering ────────────────────────────────────────────────────────
+const baseOpts = {
+  responsive: true,
+  maintainAspectRatio: false,
+  animation: { duration: 550, easing: 'easeOutQuart' },
+  plugins: {
+    legend: { display: false },
+    tooltip: {
+      backgroundColor: 'rgba(15,23,42,.92)',
+      titleFont: { family: 'Inter', size: 12 },
+      bodyFont:  { family: 'Inter', size: 12 },
+      padding: 10,
+      cornerRadius: 8,
+    },
+  },
+  scales: {
+    x: {
+      grid: { color: 'rgba(226,232,240,.7)' },
+      ticks: { font: { family: 'Inter', size: 11 }, color: '#94a3b8', maxRotation: 45, maxTicksLimit: 12 },
+    },
+    y: {
+      grid: { color: 'rgba(226,232,240,.7)' },
+      ticks: { font: { family: 'Inter', size: 11 }, color: '#94a3b8' },
+    },
+  },
+};
+
+function drawChart(id, ch) {
+  const ctx = document.getElementById(id)?.getContext('2d');
+  if (!ctx) return;
+  chartInstances[id]?.destroy();
+
+  let cfg;
+
+  if (ch.chart === 'scatter') {
+    cfg = {
+      type: 'scatter',
+      data: {
+        datasets: [{
+          data: ch.data,
+          backgroundColor: 'rgba(99,102,241,.35)',
+          pointRadius: 3,
+          pointHoverRadius: 5,
+          pointBorderWidth: 0,
+        }],
+      },
+      options: {
+        ...baseOpts,
+        scales: {
+          x: { ...baseOpts.scales.x, title: { display: true, text: ch.x, color: '#64748b', font: { size: 11, family: 'Inter' } } },
+          y: { ...baseOpts.scales.y, title: { display: true, text: ch.y, color: '#64748b', font: { size: 11, family: 'Inter' } } },
+        },
+      },
+    };
+
+  } else if (ch.chart === 'bar') {
+    cfg = {
+      type: 'bar',
+      data: {
+        labels: ch.data.map(d => d.label),
+        datasets: [{
+          data: ch.data.map(d => d.value),
+          backgroundColor: ch.data.map((_, i) => CHART_COLORS[i % CHART_COLORS.length]),
+          borderRadius: 6,
+          borderSkipped: false,
+        }],
+      },
+      options: { ...baseOpts },
+    };
+
+  } else if (ch.chart === 'histogram') {
+    const labels = ch.data.map(d => {
+      const m = d.bin.match(/-?[\d.]+/g);
+      return m ? parseFloat(m[0]).toLocaleString(undefined, { maximumFractionDigits: 1 }) : d.bin;
+    });
+    cfg = {
+      type: 'bar',
+      data: {
+        labels,
+        datasets: [{
+          data: ch.data.map(d => d.count),
+          backgroundColor: 'rgba(99,102,241,.72)',
+          borderRadius: 4,
+          borderSkipped: false,
+          barPercentage: 1.0,
+          categoryPercentage: 0.94,
+        }],
+      },
+      options: { ...baseOpts },
+    };
+
+  } else if (ch.chart === 'line') {
+    cfg = {
+      type: 'line',
+      data: {
+        labels: ch.data.map(d => d.x),
+        datasets: [{
+          data: ch.data.map(d => d.y),
+          borderColor: 'rgba(99,102,241,1)',
+          backgroundColor: 'rgba(99,102,241,.08)',
+          fill: true,
+          tension: 0.42,
+          pointRadius: 0,
+          pointHoverRadius: 4,
+          borderWidth: 2,
+        }],
+      },
+      options: { ...baseOpts },
+    };
+  }
+
+  if (cfg) chartInstances[id] = new Chart(ctx, cfg);
+}

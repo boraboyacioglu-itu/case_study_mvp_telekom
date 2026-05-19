@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CSV Dashboard</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/static/style.css" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+</head>
+<body>
+
+<!-- ── Header ─────────────────────────────────────────── -->
+<header>
+  <div class="logo">
+    <div class="logo-icon">📊</div>
+  </div>
+  <button id="new-btn" onclick="resetApp()">New file</button>
+</header>
+
+<!-- ── Main ───────────────────────────────────────────── -->
+<main>
+
+  <!-- Upload ------------------------------------------------ -->
+  <div id="section-upload">
+    <div class="upload-card">
+      <div id="dropzone">
+        <div class="dz-icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="1.6"
+               stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/>
+            <polyline points="17 8 12 3 7 8"/>
+            <line x1="12" y1="3" x2="12" y2="15"/>
+          </svg>
+        </div>
+        <div class="dz-label">Drop your file here</div>
+        <div class="dz-hint">or <span onclick="document.getElementById('file-input').click()">choose from your computer</span></div>
+        <div class="badge-row">
+          <span class="badge">Any type of tabular data</span>
+        </div>
+      </div>
+      <input type="file" id="file-input" />
+    </div>
+  </div>
+
+  <!-- Loading ----------------------------------------------- -->
+  <div id="section-loading">
+    <div class="spinner"></div>
+    <div>
+      <div class="loading-label" id="loading-label">Reading file…</div>
+    </div>
+  </div>
+
+  <!-- Results ----------------------------------------------- -->
+  <div id="section-results">
+
+    <div id="file-info"></div>
+    <div id="stats-row" class="stats-row"></div>
+
+    <!-- Insights -->
+    <div class="section-hd">
+      <div class="section-title">Insights</div>
+    </div>
+    <div id="insights-grid" class="insights-grid"></div>
+
+    <!-- Charts -->
+    <div class="section-hd">
+      <div class="section-title">Charts</div>
+    </div>
+    <div id="charts-grid" class="charts-grid"></div>
+
+  </div>
+</main>
+
+<script src="/static/app.js"></script>
+</body>
+</html>
