@@ -6,7 +6,7 @@
   <title>CSV Dashboard</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/static/style.css" />
+  <link rel="stylesheet" href="/static/style.css?v=4" />
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
 </head>
 <body>
@@ -73,6 +73,18 @@
   </div>
 </main>
 
-<script src="/static/app.js"></script>
+<!-- ── Detail modal ───────────────────────────────────── -->
+<div id="modal-overlay">
+  <div id="modal-card">
+    <div id="modal-header">
+      <div id="modal-title"></div>
+      <button id="modal-close" onclick="closeModal()">✕</button>
+    </div>
+    <div id="modal-loading"><div class="modal-spinner"></div></div>
+    <div id="modal-text"></div>
+  </div>
+</div>
+
+<script src="/static/app.js?v=4"></script>
 </body>
 </html>

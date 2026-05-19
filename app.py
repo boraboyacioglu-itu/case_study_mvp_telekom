@@ -5,8 +5,15 @@ from pathlib import Path
 from fastapi import FastAPI, File, HTTPException, UploadFile
 from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel
 
-from analysis import analyse
+from analysis import analyse, generate_explanation
+
+
+class ExplainRequest(BaseModel):
+    type: str       # "insight" or "chart"
+    content: str    # the insight text or chart title
+    context: str    # the dataset summary
 
 app = FastAPI(title="DataLens")
 app.mount("/static", StaticFiles(directory="static"), name="static")
@@ -35,3 +42,12 @@ async def analyse_endpoint(file: UploadFile = File(...)):
         raise HTTPException(status_code=500, detail=f"Exception: {exc}")
 
     return result
+
+
+@app.post("/api/explain")
+async def explain_endpoint(req: ExplainRequest):
+    try:
+        explanation = generate_explanation(req.type, req.content, req.context)
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=str(exc))
+    return {"explanation": explanation}

@@ -19,6 +19,12 @@ const LOADING_STEPS = [
 
 const chartInstances = {};
 let stepTimer = null;
+let currentSummary = '';
+
+// ── Helpers ────────────────────────────────────────────────────────────────
+function escAttr(s) {
+  return String(s).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
 
 // ── Dropzone ───────────────────────────────────────────────────────────────
 const dz = document.getElementById('dropzone');
@@ -93,8 +99,57 @@ function resetApp() {
   show('upload');
 }
 
+// ── Modal ──────────────────────────────────────────────────────────────────
+const modalOverlay = document.getElementById('modal-overlay');
+
+document.getElementById('insights-grid').addEventListener('click', e => {
+  const card = e.target.closest('.insight-card');
+  if (card) openModal('insight', card.dataset.insight, card.dataset.label);
+});
+
+document.getElementById('charts-grid').addEventListener('click', e => {
+  const btn = e.target.closest('.explain-btn');
+  if (btn) openModal('chart', btn.dataset.title, btn.dataset.title);
+});
+
+modalOverlay.addEventListener('click', e => {
+  if (e.target === modalOverlay) closeModal();
+});
+
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') closeModal();
+});
+
+async function openModal(type, content, label) {
+  document.getElementById('modal-title').textContent = label;
+  document.getElementById('modal-text').textContent = '';
+  document.getElementById('modal-loading').style.display = 'block';
+  modalOverlay.style.display = 'flex';
+
+  try {
+    const res = await fetch('/api/explain', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ type, content, context: currentSummary }),
+    });
+    const data = await res.json();
+    document.getElementById('modal-loading').style.display = 'none';
+    document.getElementById('modal-text').textContent = res.ok
+      ? data.explanation
+      : (data.detail || 'Failed to load explanation.');
+  } catch {
+    document.getElementById('modal-loading').style.display = 'none';
+    document.getElementById('modal-text').textContent = 'Network error.';
+  }
+}
+
+function closeModal() {
+  modalOverlay.style.display = 'none';
+}
+
 // ── Render results ─────────────────────────────────────────────────────────
 function render(data, filename) {
+  currentSummary = data.summary || '';
   const removedRows = data.stats.original_rows - data.stats.rows;
   const removedCols = data.stats.original_cols - data.stats.cols;
 
@@ -117,7 +172,8 @@ function render(data, filename) {
     </div>`).join('');
 
   document.getElementById('insights-grid').innerHTML = data.insights.map((txt, i) => `
-    <div class="insight-card fade-in" style="animation-delay:${i * 60}ms">
+    <div class="insight-card fade-in" style="animation-delay:${i * 60}ms"
+         data-insight="${escAttr(txt)}" data-label="Insight ${i + 1}">
       <div class="insight-num">${i + 1}</div>
       <div class="insight-text">${txt}</div>
     </div>`).join('');
@@ -138,13 +194,26 @@ function render(data, filename) {
     card.style.animationDelay = `${idx * 70}ms`;
     card.innerHTML = `
       <div class="chart-header">
-        <div class="chart-title">${ch.title}</div>
+        <div class="chart-title">${formatTitle(ch.title, data.col_names)}</div>
         <span class="chart-badge ${badgeClass}">${ch.chart}</span>
       </div>
-      <div class="chart-wrap"><canvas id="${id}"></canvas></div>`;
+      <div class="chart-wrap"><canvas id="${id}"></canvas></div>
+      <button class="explain-btn" data-title="${escAttr(ch.title)}">Explain</button>`;
     grid.appendChild(card);
     requestAnimationFrame(() => drawChart(id, ch));
   });
+}
+
+// ── Column name formatting ─────────────────────────────────────────────────
+function formatTitle(title, colNames) {
+  // Longest names first to avoid partial-match clobbering shorter ones
+  const entries = Object.entries(colNames).sort((a, b) => b[0].length - a[0].length);
+  for (const [orig, friendly] of entries) {
+    if (!title.includes(orig)) continue;
+    const span = `<span class="col-name" data-orig="${orig}">${friendly}</span>`;
+    title = title.split(orig).join(span);
+  }
+  return title;
 }
 
 // ── Chart rendering ────────────────────────────────────────────────────────

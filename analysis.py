@@ -170,8 +170,13 @@ def find_relationships(
         corr = df[top_num].corr()
         for a, b in combinations(top_num, 2):
             val = corr.loc[a, b]
-            if abs(val) > THR_NUM:
-                findings.append({"type": "corr", "cols": [a, b], "val": _safe(val), "str": _safe(abs(val))})
+            if abs(val) > THR_NUM:  # type: ignore
+                findings.append({
+                    "type": "corr",
+                    "cols": [a, b],
+                    "val": _safe(val),
+                    "str": _safe(abs(val))  # type: ignore
+                })
 
     # Categorical–numeric group means
     for cat in top_cat:
@@ -334,6 +339,62 @@ def build_llm_summary(df, findings, top_num, top_cat) -> str:
     return "\n".join(lines)
 
 
+def _fallback_name(col: str) -> str:
+    """Clean up a column name without LLM: strip underscores/hyphens, title-case."""
+    return re.sub(r"[_\-]+", " ", col).strip().title()
+
+
+def rename_columns(columns: list[str]) -> dict[str, str]:
+    """Single LLM call that maps each column name to a plain-English label.
+    Falls back to _fallback_name for any column the model can't map confidently.
+    """
+    if not columns:
+        return {}
+
+    client = OpenAI(api_key=os.environ.get("OPENAI_API_KEY"))
+    col_list = "\n".join(f"- {c}" for c in columns)
+
+    try:
+        resp = client.chat.completions.create(
+            model="gpt-4.1-nano",
+            max_tokens=len(columns) * 15,
+            temperature=0,
+            messages=[
+                {
+                    "role": "system",
+                    "content": (
+                        "You rename dataset column names to plain English labels.\n"
+                        "Rules:\n"
+                        "1. One line per column, format exactly: original_name -> New Label\n"
+                        "2. Title case, 1-4 words.\n"
+                        "3. If the meaning is unclear, just clean up the original (remove underscores, capitalise).\n"
+                        "4. No extra text, no explanations — mapping lines only."
+                    ),
+                },
+                {"role": "user", "content": col_list},
+            ],
+        )
+    except Exception:
+        return {col: _fallback_name(col) for col in columns}
+
+    result: dict[str, str] = {}
+    for line in (resp.choices[0].message.content or "").splitlines():
+        if "->" not in line:
+            continue
+        orig, _, label = line.partition("->")
+        orig = orig.strip().lstrip("- ")
+        label = label.strip()
+        if orig in columns and label:
+            result[orig] = label
+
+    # Fallback for anything the model didn't map
+    for col in columns:
+        if col not in result:
+            result[col] = _fallback_name(col)
+
+    return result
+
+
 def generate_insights(summary: str) -> list[str]:
     # Generate insights using the LLM.
     client = OpenAI(api_key=os.environ.get('OPENAI_API_KEY'))
@@ -356,7 +417,44 @@ def generate_insights(summary: str) -> list[str]:
         ],
     )
     text = resp.choices[0].message.content or ""
-    return [re.sub(r"^\d+[\.\)]\s*", "", l) for l in text.strip().split("\n") if l.strip()]
+
+    # Prefer newline-separated items; fall back to splitting on inline numbering
+    lines = [l.strip() for l in text.strip().split("\n") if l.strip()]
+    if len(lines) <= 1:
+        lines = [l.strip() for l in re.split(r'(?<!\d)\b\d+[\.\)]\s+', text.strip()) if l.strip()]
+
+    return [re.sub(r"^\d+[\.\)]\s*", "", l) for l in lines if l]
+
+def generate_explanation(item_type: str, content: str, context: str) -> str:
+    client = OpenAI(api_key=os.environ.get("OPENAI_API_KEY"))
+
+    if item_type == "insight":
+        system = (
+            "You are a data analyst writing for a non-technical reader. "
+            "Given a dataset summary and a specific insight, write 2–3 short paragraphs. "
+            "Explain what drives this pattern, what it likely means in practice, "
+            "and what follow-up question it raises. Plain prose, no bullet points, no jargon."
+        )
+        user = f"Dataset summary:\n{context}\n\nInsight:\n{content}"
+    else:
+        system = (
+            "You are a data analyst writing for a non-technical reader. "
+            "Given a dataset summary and a chart title, write 2–3 short paragraphs. "
+            "Describe what the chart likely shows, highlight the key pattern, "
+            "and explain what it means. Plain prose, no bullet points, no jargon."
+        )
+        user = f"Dataset summary:\n{context}\n\nChart:\n{content}"
+
+    resp = client.chat.completions.create(
+        model="gpt-4.1-nano",
+        max_tokens=400,
+        messages=[
+            {"role": "system", "content": system},
+            {"role": "user", "content": user},
+        ],
+    )
+    return resp.choices[0].message.content or ""
+
 
 """
 MAIN ANALYSIS FUNCTION
@@ -380,11 +478,15 @@ def analyse(content: bytes, filename: str) -> dict[str, Any]:
     charts = build_chart_data(df, findings)
     summary = build_llm_summary(df, findings, top_num, top_cat)
 
-    # Generate LLM insights.
     try:
         insights = generate_insights(summary)
     except Exception as exc:
         insights = [f"AI insights unavailable: {exc}"]
+
+    try:
+        col_names = rename_columns(df.columns.tolist())
+    except Exception:
+        col_names = {col: _fallback_name(col) for col in df.columns}
 
     return {
         "stats": {
@@ -399,4 +501,6 @@ def analyse(content: bytes, filename: str) -> dict[str, Any]:
         ],
         "charts": charts,
         "insights": insights,
+        "col_names": col_names,
+        "summary": summary,
     }
